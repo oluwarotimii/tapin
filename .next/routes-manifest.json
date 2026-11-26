@@ -199,10 +199,22 @@
       "namedRegex": "^/api/v1/cards/bind(?:/)?$"
     },
     {
+      "page": "/api/v1/devices",
+      "regex": "^/api/v1/devices(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/v1/devices(?:/)?$"
+    },
+    {
       "page": "/api/v1/fingerprint/verify",
       "regex": "^/api/v1/fingerprint/verify(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/api/v1/fingerprint/verify(?:/)?$"
+    },
+    {
+      "page": "/api/v1/fingerprint/verify-and-tap",
+      "regex": "^/api/v1/fingerprint/verify\\-and\\-tap(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/v1/fingerprint/verify\\-and\\-tap(?:/)?$"
     },
     {
       "page": "/api/v1/import",
@@ -245,6 +257,30 @@
       "regex": "^/api/v1/taps/recent(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/api/v1/taps/recent(?:/)?$"
+    },
+    {
+      "page": "/iclock/cdata",
+      "regex": "^/iclock/cdata(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/iclock/cdata(?:/)?$"
+    },
+    {
+      "page": "/iclock/devicecmd",
+      "regex": "^/iclock/devicecmd(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/iclock/devicecmd(?:/)?$"
+    },
+    {
+      "page": "/iclock/getrequest",
+      "regex": "^/iclock/getrequest(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/iclock/getrequest(?:/)?$"
+    },
+    {
+      "page": "/iclock/ping",
+      "regex": "^/iclock/ping(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/iclock/ping(?:/)?$"
     },
     {
       "page": "/icon.svg",

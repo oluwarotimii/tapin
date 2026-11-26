@@ -1,0 +1,1 @@
+globalThis.__RSC_MANIFEST=(globalThis.__RSC_MANIFEST||{});globalThis.__RSC_MANIFEST["/iclock/cdata/route"]={"moduleLoading":{"prefix":"/_next/"},"ssrModuleMapping":{},"edgeSSRModuleMapping":{},"clientModules":{},"entryCSSFiles":{"/home/frobenius/Desktop/Orionis/tapin/src/app/iclock/cdata/route":[]},"rscModuleMapping":{},"edgeRscModuleMapping":{}};

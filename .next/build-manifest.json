@@ -1,24 +1,20 @@
 {
-  "pages": {
-    "/_app": []
-  },
-  "devFiles": [],
   "polyfillFiles": [
-    "static/chunks/0cz1d0mv5g_q7.js"
+    "static/chunks/polyfills-42372ed130431b0a.js"
   ],
+  "devFiles": [],
   "lowPriorityFiles": [
-    "static/M28r75o7RtMLt0Pwe9cvb/_buildManifest.js",
-    "static/M28r75o7RtMLt0Pwe9cvb/_ssgManifest.js",
-    "static/M28r75o7RtMLt0Pwe9cvb/_clientMiddlewareManifest.js"
+    "static/FveSdoUU_h1cNqBf4DUr2/_buildManifest.js",
+    "static/FveSdoUU_h1cNqBf4DUr2/_ssgManifest.js"
   ],
   "rootMainFiles": [
-    "static/chunks/3qk20wpy4czxg.js",
-    "static/chunks/2eq5do470--ql.js",
-    "static/chunks/0g90ngl0w1axz.js",
-    "static/chunks/0dxy_fn17e--j.js",
-    "static/chunks/turbopack-2kagdn_ez45xc.js"
+    "static/chunks/webpack-91d02e36d6d67f3a.js",
+    "static/chunks/ec2a460c-5072a308784cb4ec.js",
+    "static/chunks/6714-8d79d72953232e93.js",
+    "static/chunks/main-app-08cdc6d78871f191.js"
   ],
   "rootMainFilesTree": {},
-  "pagesChunkGroupBootstrapParams": {},
-  "chunkLoadingGlobal": "TURBOPACK"
+  "pages": {
+    "/_app": []
+  }
 }
