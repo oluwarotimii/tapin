@@ -106,7 +106,7 @@
         "transform": "lodash/{{member}}"
       }
     },
-    "outputFileTracingRoot": "/home/frobenius/Desktop/Orionis/tapin",
+    "outputFileTracingRoot": "/tmp/tapin-release-build",
     "enablePrerenderSourceMaps": true,
     "cacheComponents": false,
     "cacheLife": {
@@ -147,23 +147,29 @@
       }
     },
     "cacheHandlers": {},
+    "deprecated": {},
     "experimental": {
-      "appNewScrollHandler": true,
+      "agentUpgrade": "security",
+      "agentFeedback": false,
       "coldCacheBadge": false,
+      "collapseAdapterRoutes": true,
       "devValidationWorker": true,
       "useSkewCookie": false,
       "cssChunking": true,
       "multiZoneDraftMode": false,
       "appNavFailHandling": false,
+      "parallelRouteMetadata": false,
       "prerenderEarlyExit": true,
       "serverMinification": true,
       "linkNoTouchStart": false,
       "caseSensitiveRoutes": false,
       "cachedNavigations": false,
       "dynamicOnHover": false,
+      "reactBrowserBailout": true,
       "useOffline": false,
       "varyParams": true,
       "optimisticRouting": true,
+      "concurrentRouterQueue": false,
       "instrumentationClientRouterTransitionEvents": false,
       "prefetchInlining": {
         "maxSize": 2048,
@@ -183,6 +189,7 @@
       "imgOptTimeoutInSeconds": 7,
       "imgOptMaxInputPixels": 268402689,
       "imgOptSequentialRead": null,
+      "imgOptMozjpeg": true,
       "isrFlushToDisk": true,
       "workerThreads": false,
       "optimizeCss": false,
@@ -204,11 +211,10 @@
       "parallelServerBuildTraces": false,
       "ppr": false,
       "authInterrupts": false,
-      "webpackBuildWorker": false,
       "webpackMemoryOptimizations": false,
       "optimizeServerReact": true,
       "strictRouteTypes": false,
-      "useTypeScriptCli": false,
+      "useTypeScriptCli": true,
       "removeUncaughtErrorAndRejectionListeners": false,
       "validateRSCRequestHeaders": true,
       "staleTimes": {
@@ -224,16 +230,23 @@
       "gestureTransition": false,
       "inlineCss": false,
       "useCache": false,
+      "useCacheStaticRootParamTracking": false,
       "globalNotFound": false,
+      "explicitParallelRouteChildren": true,
+      "strictRouteMatching": true,
       "browserDebugInfoInTerminal": "warn",
       "lockDistDir": true,
+      "disableResumeDataCacheCompression": false,
       "proxyClientMaxBodySize": 10485760,
       "hideLogsAfterAbort": false,
       "mcpServer": true,
+      "exposeRuntimeErrorsToHMR": false,
       "turbopackFileSystemCacheForDev": true,
       "turbopackFileSystemCacheForBuild": true,
+      "turbopackStaleOutputMaxAge": 604800000,
       "turbopackInferModuleSideEffects": true,
       "turbopackPluginRuntimeStrategy": "childProcesses",
+      "turbopackSharedRuntime": true,
       "turbopackMemoryEvictionMode": "auto",
       "optimizePackageImports": [
         "lucide-react",
@@ -326,13 +339,13 @@
       "nbis-js"
     ],
     "turbopack": {
-      "root": "/home/frobenius/Desktop/Orionis/tapin"
+      "root": "/tmp/tapin-release-build"
     },
-    "repoRoot": "/home/frobenius/Desktop/Orionis/tapin",
+    "repoRoot": "/tmp/tapin-release-build",
     "distDirRoot": ".next",
     "supportsImmutableAssets": false
   },
-  "appDir": "/home/frobenius/Desktop/Orionis/tapin",
+  "appDir": "/tmp/tapin-release-build",
   "relativeAppDir": "",
   "files": [
     ".next/package.json",
@@ -340,6 +353,7 @@
     ".next/server/pages-manifest.json",
     ".next/build-manifest.json",
     ".next/prerender-manifest.json",
+    ".next/server/preview-props.json",
     ".next/server/functions-config-manifest.json",
     ".next/server/middleware-manifest.json",
     ".next/server/middleware-build-manifest.js",
@@ -353,7 +367,8 @@
     ".next/BUILD_ID",
     ".next/server/next-font-manifest.js",
     ".next/server/next-font-manifest.json",
-    ".next/required-server-files.json"
+    ".next/required-server-files.json",
+    ".next/server/instrumentation.js"
   ],
   "ignore": []
 }

@@ -199,6 +199,12 @@
       "namedRegex": "^/api/v1/cards/bind(?:/)?$"
     },
     {
+      "page": "/api/v1/device-punches",
+      "regex": "^/api/v1/device\\-punches(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/v1/device\\-punches(?:/)?$"
+    },
+    {
       "page": "/api/v1/devices",
       "regex": "^/api/v1/devices(?:/)?$",
       "routeKeys": {},
