@@ -27,7 +27,11 @@ export const scheduleDay = z.object({
   ]),
   start: z.string().regex(timePattern),
   end: z.string().regex(timePattern),
-  minimum_minutes: z.number().int().min(0).max(24 * 60),
+  minimum_minutes: z
+    .number()
+    .int()
+    .min(0)
+    .max(24 * 60),
 })
 
 export const tapRequest = z
@@ -38,6 +42,24 @@ export const tapRequest = z
   .refine((d) => !!d.card_id !== !!d.student_id, {
     message: "exactly one of card_id or student_id is required",
   })
+
+export const devicePunchRelay = z.object({
+  serial: z.string().trim().min(1).max(100),
+  punches: z
+    .array(
+      z.object({
+        pin: z.string().trim().min(1).max(60),
+        // Preserve the terminal's local wall-clock value; edge and cloud
+        // runtimes must use the same configured timezone.
+        punched_at: z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/),
+        status: z.string().max(40).default(""),
+        verify_mode: z.string().max(40).default(""),
+        work_code: z.string().max(40).default(""),
+      }),
+    )
+    .min(1)
+    .max(250),
+})
 
 export const fingerprintEnroll = z.object({
   finger: z.string().min(1).max(40),

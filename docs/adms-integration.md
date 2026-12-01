@@ -1,8 +1,8 @@
 # ZKTeco UA300 → TapIn via ADMS (push) protocol
 
-Status: **receiver implemented, ready for device testing.** The terminal keeps
-its own fingerprint templates and performs 1:N matching on-device; TapIn only
-receives the resulting attendance punches and applies the normal tap rules.
+Status: **receiver and optional local-to-cloud relay implemented.** The
+terminal keeps its own fingerprint templates and performs 1:N matching
+on-device; TapIn receives attendance punches and applies the normal tap rules.
 
 This is the hardware path for "place finger → attendance recorded" without a
 browser: the UA300 identifies the student itself, then pushes the punch to us
@@ -14,9 +14,11 @@ over the network.
 
 ```
 UA300 (fingerprint 1:N on device)
-   │  ADMS / push (HTTP, plain text)
+   │  ADMS / push over the local network
    ▼
-TapIn  /iclock/cdata  ──►  src/server/adms.ts
+Local TapIn  /iclock/cdata  ──►  local PostgreSQL (durable first write)
+                                      │
+                                      └── HTTPS outbox sync ──► Cloud TapIn
    │                          │  parse ATTLOG line
    │                          │  PIN → Student.studentId
    │                          │  dedupe (device, pin, timestamp)
@@ -26,8 +28,11 @@ TapIn  /iclock/cdata  ──►  src/server/adms.ts
 OK: <n>  ◄─────────────────────┘  AttendanceRecord + ActiveSession
 ```
 
-The device pushes; TapIn never polls it. Fingerprint images/templates are
-**not** sent to the server — only `PIN + timestamp (+ status/verify mode)`.
+The device pushes; TapIn never polls it. The local TapIn receiver commits the
+punch before acknowledging the device. If cloud sync is configured, a durable
+outbox forwards the punch to the cloud and retries until acknowledged.
+Fingerprint images/templates are **not** sent to TapIn — only `PIN + timestamp
+(+ status/verify mode)`.
 
 ---
 
@@ -36,18 +41,19 @@ The device pushes; TapIn never polls it. Fingerprint images/templates are
 ZKTeco firmware uses a fixed `/iclock/` prefix appended to the configured
 Server Address.
 
-| Method | Path | Purpose | Response |
-|--------|------|---------|----------|
-| GET  | `/iclock/cdata` | Handshake / options (`options=all`) | plain-text option block |
-| POST | `/iclock/cdata?table=ATTLOG` | Attendance upload | `OK: <accepted>` |
-| GET  | `/iclock/getrequest` | Command poll | `OK` (no pending commands) |
-| POST | `/iclock/devicecmd` | Command result callback | `OK` |
-| GET  | `/iclock/ping` | Liveness | `OK` |
+| Method | Path                         | Purpose                             | Response                   |
+| ------ | ---------------------------- | ----------------------------------- | -------------------------- |
+| GET    | `/iclock/cdata`              | Handshake / options (`options=all`) | plain-text option block    |
+| POST   | `/iclock/cdata?table=ATTLOG` | Attendance upload                   | `OK: <accepted>`           |
+| GET    | `/iclock/getrequest`         | Command poll                        | `OK` (no pending commands) |
+| POST   | `/iclock/devicecmd`          | Command result callback             | `OK`                       |
+| GET    | `/iclock/ping`               | Liveness                            | `OK`                       |
 
 All responses are `text/plain` — **not JSON**. The device only clears its
 outbound queue when it receives an `OK...` body.
 
 ### ATTLOG format
+
 One record per line, tab-separated:
 
 ```
@@ -66,13 +72,13 @@ PIN \t YYYY-MM-DD HH:mm:ss \t Status \t Verify \t WorkCode \t ...
 
 On the terminal: **Comm → ADMS / Cloud Server Setting**
 
-| Setting | Value |
-|---------|-------|
-| Server Mode | `ADMS` |
-| Enable Domain Name | ON (if using a hostname) |
-| Server Address | your public host, e.g. `attendance.example.com` |
-| Server Port | `443` (HTTPS) or `80` (HTTP) — see §5 |
-| Enable Proxy Server | OFF |
+| Setting             | Value                                           |
+| ------------------- | ----------------------------------------------- |
+| Server Mode         | `ADMS`                                          |
+| Enable Domain Name  | ON (if using a hostname)                        |
+| Server Address      | your public host, e.g. `attendance.example.com` |
+| Server Port         | `443` (HTTPS) or `80` (HTTP) — see §5           |
+| Enable Proxy Server | OFF                                             |
 
 > **Do not point the device at a server until the receiver is deployed and
 > reachable.** A misconfigured address makes the terminal retry forever.
@@ -89,34 +95,57 @@ Exact field names vary by firmware. Send a photo of the full ADMS screen
 2. **User IDs must equal `Student.studentId`.** When creating a user on the
    terminal, set the ID to the student's 4-digit school ID (e.g. `1001`). If
    the IDs don't match, punches are stored but resolve to `not_recognized`.
-3. **Set the terminal clock and timezone** to match the server
-   (`Asia/Manila`). Punch times are parsed as wall-clock local time.
+3. **Set the terminal clock and timezone** to match the local TapIn host
+   (for this deployment, `Africa/Lagos`). Punch times are parsed as wall-clock
+   local time. Configure both local and cloud TapIn runtimes to use the same
+   timezone for attendance dates and schedule evaluation.
 4. **Enable real-time upload** if the firmware exposes it — the handshake
    already returns `Realtime=1`, which makes the device push each punch
    immediately.
 
 ---
 
-## 5. HTTPS / TLS note
+## 5. Local receiver and cloud relay
 
-The ADMS protocol is plain HTTP. Most ZKTeco firmware **cannot verify modern
-TLS certificates** (it rejects or ignores them), so pointing it at
-`https://…:443` often fails the handshake.
+For a LAN-first deployment, run TapIn and PostgreSQL on a computer connected
+to the same router or switch as the UA300. The computer needs a stable LAN IP;
+the UA300 points its ADMS address to that IP and TapIn's listening port. The
+UA300 does not need internet access. The local computer needs internet access
+only when it must forward queued punches to the cloud.
 
-Recommended: expose the receiver over **plain HTTP on a dedicated port** (or
-behind a reverse proxy that terminates TLS and forwards to the app), and
-restrict access at the network layer. Examples:
+Configure these variables on the **local TapIn process** to enable forwarding:
 
-- Reverse proxy (nginx/caddy) with a rule that only proxies `/iclock/*` and
-  strips TLS, or
-- Firewall rule allowing the terminal's IP to reach the app's HTTP port.
+```env
+TAPIN_CLOUD_URL=https://tapin.femtechaccess.com.ng
+TAPIN_CLOUD_API_KEY=tp_... # API key created in cloud Admin → API Keys with taps_write
+```
 
-If your firmware does support HTTPS with a trusted CA, use it — otherwise
-plain HTTP + IP allowlisting is the pragmatic path.
+The local process commits `DevicePunch` rows first, then a worker posts ordered
+batches to `POST /api/v1/device-punches` over HTTPS. The endpoint requires a
+cloud API key with the `taps_write` scope. Retries are safe: the cloud applies
+the existing unique `(device, PIN, punchedAt)` key before changing attendance.
+If the internet is unavailable, local attendance continues and the outbox
+retries every 15 seconds. `GET /api/v1/devices` reports whether sync is
+enabled, the number pending, and the latest sync error.
+
+Apply the new `20261201150000_add_cloud_punch_sync` migration to both the local
+and cloud databases before running this build. Keep student IDs in sync between
+local and cloud TapIn; the device PIN is matched to `Student.studentId` at both
+sites.
+
+## 6. HTTPS / TLS note
+
+For a local-only network, plain HTTP can be used between the terminal and the
+local TapIn host if the firmware lacks HTTPS. Keep that traffic on a trusted
+LAN. The local computer still forwards to cloud over HTTPS. For a terminal
+connecting across the public internet, require firmware HTTPS support or a
+VPN/tunnel; do not expose attendance traffic as public plain HTTP.
+
+If your firmware supports HTTPS with a trusted CA, use it.
 
 ---
 
-## 6. Security
+## 7. Security
 
 The `/iclock/*` endpoints are **unauthenticated** by design — the terminal
 can't send a bearer token. Protect them with:
@@ -134,21 +163,21 @@ devices (default: "ZKTeco device").
 
 ---
 
-## 7. Data model
+## 8. Data model
 
 - **`Device`** — one row per terminal (`serial` unique, `lastSeenAt`,
   `lastStamp`, `enabled`).
 - **`DevicePunch`** — one row per ATTLOG line. Unique on
-  `(deviceId, pin, punchedAt)`; this is the idempotency guard because ADMS
-  re-sends unacknowledged batches. `result` records the applied
-  `TapResult.kind`.
+  `(deviceId, pin, punchedAt)`; this is the idempotency guard because ADMS and
+  the cloud relay may retry. `result` records the applied `TapResult.kind`;
+  `cloudSyncedAt` and `cloudSyncError` show relay state.
 
 Admin read API: `GET /api/v1/devices` (admin session) returns registered
 devices and the 50 most recent punches.
 
 ---
 
-## 8. Behaviour & limitations
+## 9. Behaviour & limitations
 
 - **Time-aware**: a late-delivered batch is applied against the punch
   timestamp (`tapByStudentIdAt`), not the delivery time.
@@ -166,7 +195,7 @@ devices and the 50 most recent punches.
 
 ---
 
-## 9. Testing the receiver locally
+## 10. Testing the receiver locally
 
 ```bash
 # handshake

@@ -12,15 +12,79 @@ const STATUS_META: Record<string, { label: string; color: string }> = {
   error: { label: "error", color: "#ff4d6a" },
 }
 
+interface AdmsDevice {
+  serial: string
+  name: string
+  enabled: boolean
+  lastSeenAt: string | null
+  createdAt: string
+  lastStamp: number
+  _count: { punches: number }
+}
+
+interface AdmsPunch {
+  id: string
+  pin: string
+  punchedAt: string
+  result: string | null
+  cloudSyncedAt: string | null
+  cloudSyncError: string | null
+  device: { serial: string; name: string }
+}
+
+interface CloudSyncStatus {
+  enabled: boolean
+  pending: number
+  lastError: string | null
+  lastErrorAt: string | null
+}
+
+interface AdmsStatus {
+  devices: AdmsDevice[]
+  punches: AdmsPunch[]
+  cloudSync: CloudSyncStatus
+}
+
 export default function Devices() {
   const status = useReaderStatus()
   const fingerprintConnected = useFingerprintBridgeConnected()
   const [feed, setFeed] = useState<TapEvent[]>([])
+  const [adms, setAdms] = useState<AdmsStatus | null>(null)
+  const [admsError, setAdmsError] = useState<string | null>(null)
 
   useEffect(() => {
     return reader.subscribeTaps((ev) => {
       setFeed((prev) => [ev, ...prev].slice(0, 30))
     })
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    async function pollAdms() {
+      try {
+        const res = await fetch("/api/v1/devices", { cache: "no-store" })
+        if (!res.ok) throw new Error(`status ${res.status}`)
+        const data = (await res.json()) as AdmsStatus
+        if (!cancelled) {
+          setAdms(data)
+          setAdmsError(null)
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setAdmsError(
+            error instanceof Error
+              ? error.message
+              : "Unable to read ADMS status",
+          )
+        }
+      }
+    }
+    pollAdms()
+    const timer = setInterval(pollAdms, 5000)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
   }, [])
 
   useEffect(() => {
@@ -52,6 +116,24 @@ export default function Devices() {
   }, [])
 
   const meta = STATUS_META[status] ?? STATUS_META.disconnected
+  const admsRecent = adms?.devices.some((device) => {
+    if (!device.enabled || !device.lastSeenAt) return false
+    return Date.now() - new Date(device.lastSeenAt).getTime() < 3 * 60_000
+  })
+  const admsBadgeColor = admsError
+    ? "#ff4d6a"
+    : admsRecent
+      ? "#00e5a0"
+      : "#ffb03a"
+  const admsBadgeLabel = admsError
+    ? "status unavailable"
+    : !adms
+      ? "loading status"
+      : adms.devices.length === 0
+        ? "waiting for UA300"
+        : admsRecent
+          ? "device recently seen"
+          : "device not recently seen"
 
   return (
     <div className="p-6 max-w-3xl">
@@ -61,8 +143,211 @@ export default function Devices() {
           Devices
         </h1>
         <p className="text-xs font-mono mt-0.5" style={{ color: "#56627a" }}>
-          card reader & fingerprint bridge
+          RFID, fingerprint bridge & UA300 ADMS
         </p>
+      </div>
+
+      {/* UA300 ADMS receiver and local-to-cloud relay */}
+      <div
+        className="rounded-xl p-5 mb-4"
+        style={{ background: "#111418", border: "1px solid #1e2530" }}
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <div className="text-sm font-semibold" style={{ color: "#dde2ec" }}>
+              UA300 · ADMS
+            </div>
+            <div
+              className="text-xs font-mono mt-1"
+              style={{ color: "#56627a" }}
+            >
+              Ethernet attendance receiver · refreshes every 5 seconds
+            </div>
+          </div>
+          <span
+            className="text-xs font-mono px-2.5 py-1 rounded-full"
+            style={{
+              background: hexA(admsBadgeColor, 0.1),
+              color: admsBadgeColor,
+              border: `1px solid ${hexA(admsBadgeColor, 0.25)}`,
+            }}
+          >
+            {admsBadgeLabel}
+          </span>
+        </div>
+
+        {admsError ? (
+          <p className="mt-4 text-xs font-mono" style={{ color: "#ff4d6a" }}>
+            Could not load receiver status ({admsError}). Sign in as an admin
+            and refresh this page.
+          </p>
+        ) : !adms ? (
+          <p className="mt-4 text-xs font-mono" style={{ color: "#56627a" }}>
+            Loading device status…
+          </p>
+        ) : (
+          <>
+            {adms.devices.length === 0 ? (
+              <p
+                className="mt-4 text-xs font-mono"
+                style={{ color: "#ffb03a" }}
+              >
+                No UA300 has contacted this TapIn receiver yet. Check the
+                terminal’s ADMS address and network path.
+              </p>
+            ) : (
+              <div className="mt-4 space-y-2">
+                {adms.devices.map((device) => {
+                  const lastSeen = device.lastSeenAt
+                    ? new Date(device.lastSeenAt)
+                    : null
+                  const online =
+                    !!lastSeen && Date.now() - lastSeen.getTime() < 3 * 60_000
+                  const color = !device.enabled
+                    ? "#ff4d6a"
+                    : online
+                      ? "#00e5a0"
+                      : "#ffb03a"
+                  return (
+                    <div
+                      key={device.serial}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-lg px-3 py-2.5"
+                      style={{
+                        background: "#0d1015",
+                        border: "1px solid #1e2530",
+                      }}
+                    >
+                      <div>
+                        <div
+                          className="text-xs font-mono"
+                          style={{ color: "#dde2ec" }}
+                        >
+                          {device.name} · {device.serial}
+                        </div>
+                        <div
+                          className="text-xs font-mono mt-1"
+                          style={{ color: "#56627a" }}
+                        >
+                          {device._count.punches} punches · last seen{" "}
+                          {lastSeen?.toLocaleString() ?? "not yet"}
+                        </div>
+                      </div>
+                      <span className="text-xs font-mono" style={{ color }}>
+                        {!device.enabled
+                          ? "disabled"
+                          : online
+                            ? "recently connected"
+                            : "stale / awaiting heartbeat"}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+
+            <div
+              className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3"
+              style={{ borderColor: "#1e2530" }}
+            >
+              <span className="text-xs font-mono" style={{ color: "#56627a" }}>
+                Cloud relay:{" "}
+                {adms.cloudSync.enabled ? "enabled" : "not configured"}
+                {adms.cloudSync.enabled
+                  ? ` · ${adms.cloudSync.pending} pending`
+                  : ""}
+              </span>
+              {adms.cloudSync.lastError && (
+                <span
+                  className="text-xs font-mono"
+                  style={{ color: "#ff4d6a" }}
+                >
+                  Latest sync error: {adms.cloudSync.lastError}
+                </span>
+              )}
+            </div>
+
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr style={{ borderBottom: "1px solid #1e2530" }}>
+                    {["Punch time", "Device", "PIN", "Result", "Cloud"].map(
+                      (label) => (
+                        <th
+                          key={label}
+                          className="text-left px-2 py-2 font-mono"
+                          style={{ color: "#2e3a4e" }}
+                        >
+                          {label}
+                        </th>
+                      ),
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {adms.punches.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={5}
+                        className="text-center py-5 font-mono"
+                        style={{ color: "#2e3540" }}
+                      >
+                        no UA300 punches received yet
+                      </td>
+                    </tr>
+                  ) : (
+                    adms.punches.map((punch) => (
+                      <tr
+                        key={punch.id}
+                        style={{ borderBottom: "1px solid #161b22" }}
+                      >
+                        <td
+                          className="px-2 py-2 font-mono"
+                          style={{ color: "#56627a" }}
+                        >
+                          {new Date(punch.punchedAt).toLocaleString()}
+                        </td>
+                        <td
+                          className="px-2 py-2 font-mono"
+                          style={{ color: "#56627a" }}
+                        >
+                          {punch.device.serial}
+                        </td>
+                        <td
+                          className="px-2 py-2 font-mono"
+                          style={{ color: "#00e5a0" }}
+                        >
+                          {punch.pin}
+                        </td>
+                        <td
+                          className="px-2 py-2 font-mono"
+                          style={{ color: "#dde2ec" }}
+                        >
+                          {punch.result ?? "processing"}
+                        </td>
+                        <td
+                          className="px-2 py-2 font-mono"
+                          style={{
+                            color: punch.cloudSyncedAt
+                              ? "#00e5a0"
+                              : adms.cloudSync.enabled
+                                ? "#ffb03a"
+                                : "#56627a",
+                          }}
+                        >
+                          {punch.cloudSyncedAt
+                            ? "synced"
+                            : adms.cloudSync.enabled
+                              ? "queued"
+                              : "local"}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </div>
 
       {/* Reader panel */}
@@ -214,7 +499,10 @@ export default function Devices() {
           <span
             className="text-xs font-mono px-2.5 py-1 rounded-full capitalize"
             style={{
-              background: hexA(fingerprintConnected ? "#00e5a0" : "#ff4d6a", 0.1),
+              background: hexA(
+                fingerprintConnected ? "#00e5a0" : "#ff4d6a",
+                0.1,
+              ),
               color: fingerprintConnected ? "#00e5a0" : "#ff4d6a",
               border: `1px solid ${hexA(
                 fingerprintConnected ? "#00e5a0" : "#ff4d6a",

@@ -27,10 +27,11 @@ export function isSerialAllowed(serial: string): boolean {
 // ── device registry ─────────────────────────────────────────────────────────
 export async function ensureDevice(serial: string) {
   const name = process.env.ADMS_DEVICE_NAME?.trim() || "ZKTeco device"
+  const now = new Date()
   return prisma.device.upsert({
     where: { serial },
-    create: { serial, name },
-    update: { lastSeenAt: new Date() },
+    create: { serial, name, lastSeenAt: now },
+    update: { lastSeenAt: now },
   })
 }
 
@@ -67,7 +68,9 @@ export interface PunchLine {
 // Parsed as a wall-clock local time — the server and terminal should share a
 // timezone (see docs/adms-integration.md).
 export function parsePunchTime(raw: string): Date | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(raw.trim())
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(
+    raw.trim(),
+  )
   if (!m) return null
   const [, y, mo, d, h, mi, s] = m
   const dt = new Date(
@@ -108,6 +111,7 @@ export interface AttlogResult {
   total: number
   accepted: number
   duplicates: number
+  failed: number
 }
 
 export async function processAttlog(
@@ -115,16 +119,30 @@ export async function processAttlog(
   body: string,
   stamp?: number,
 ): Promise<AttlogResult> {
+  return processPunchLines(serial, parseAttlog(body), stamp)
+}
+
+/** Apply already-parsed punches. Shared by device uploads and cloud relay. */
+export async function processPunchLines(
+  serial: string,
+  punches: PunchLine[],
+  stamp?: number,
+): Promise<AttlogResult> {
   const device = await ensureDevice(serial)
-  const punches = parseAttlog(body)
 
   let accepted = 0
   let duplicates = 0
+  let failed = 0
 
   // A disabled device is acknowledged (so it stops retrying) but its punches
   // are not applied.
   if (!device.enabled) {
-    return { total: punches.length, accepted: 0, duplicates: 0 }
+    return {
+      total: punches.length,
+      accepted: 0,
+      duplicates: 0,
+      failed: punches.length,
+    }
   }
 
   // Sequential on purpose: two punches for the same student in one batch must
@@ -173,7 +191,10 @@ export async function processAttlog(
     } catch {
       // Roll the dedupe row back so a transient failure is retried on the
       // device's next push instead of being silently swallowed.
-      await prisma.devicePunch.delete({ where: { id: punchId } }).catch(() => {})
+      await prisma.devicePunch
+        .delete({ where: { id: punchId } })
+        .catch(() => {})
+      failed++
     }
   }
 
@@ -185,7 +206,7 @@ export async function processAttlog(
     },
   })
 
-  return { total: punches.length, accepted, duplicates }
+  return { total: punches.length, accepted, duplicates, failed }
 }
 
 // ── admin reads ─────────────────────────────────────────────────────────────
